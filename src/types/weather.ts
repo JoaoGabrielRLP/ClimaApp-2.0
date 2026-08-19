@@ -40,3 +40,16 @@ export type WeatherError =
   | { type: 'not_found'; message: string }
   | { type: 'network_error'; message: string }
   | { type: 'invalid_data'; message: string }
+
+export function isWeatherError(error: unknown): error is WeatherError {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'type' in error &&
+    (error.type === 'not_found' ||
+      error.type === 'network_error' ||
+      error.type === 'invalid_data') &&
+    'message' in error &&
+    typeof error.message === 'string'
+  )
+}

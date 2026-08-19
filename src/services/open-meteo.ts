@@ -1,4 +1,9 @@
-import type { Location, WeatherError } from '../types/weather'
+import {
+  isWeatherError,
+  type CurrentWeather,
+  type Location,
+  type WeatherError
+} from '../types/weather'
 
 /**
  * Resposta da API de geocodificação da Open-Meteo
@@ -12,6 +17,30 @@ interface GeocodingResponse {
     country_code: string
   }>
 }
+
+interface ForecastResponse {
+  current?: {
+    temperature_2m: number
+    relative_humidity_2m: number
+    apparent_temperature: number
+    is_day: number
+    wind_speed_10m: number
+    wind_direction_10m: number
+    precipitation_probability: number
+    weather_code: number
+  }
+}
+
+const currentWeatherFields = [
+  'precipitation_probability',
+  'temperature_2m',
+  'relative_humidity_2m',
+  'apparent_temperature',
+  'is_day',
+  'wind_direction_10m',
+  'wind_speed_10m',
+  'weather_code'
+].join(',')
 
 /**
  * Consulta a localização de uma cidade usando a API de geocodificação da Open-Meteo
@@ -78,14 +107,104 @@ export async function getLocationByName(
     }
   } catch (error) {
     // Se for um erro já tratado, relançar
-    if (error && typeof error === 'object' && 'type' in error) {
-      throw error as WeatherError
+    if (isWeatherError(error)) {
+      throw error
+    }
+
+    if (error instanceof SyntaxError) {
+      const invalidDataError: WeatherError = {
+        type: 'invalid_data',
+        message: 'Resposta de localizacao invalida'
+      }
+      throw invalidDataError
     }
 
     // Tratar erros de rede e outros erros inesperados
     const networkError: WeatherError = {
       type: 'network_error',
       message: 'Erro ao consultar dados. Verifique sua conexão.'
+    }
+    throw networkError
+  }
+}
+
+/**
+ * Consulta as condicoes meteorologicas atuais de uma localizacao.
+ */
+export async function getCurrentWeather(
+  latitude: number,
+  longitude: number,
+  timezone: string
+): Promise<CurrentWeather> {
+  if (
+    typeof latitude !== 'number' || !Number.isFinite(latitude) ||
+    typeof longitude !== 'number' || !Number.isFinite(longitude) ||
+    typeof timezone !== 'string' || timezone.trim() === ''
+  ) {
+    const error: WeatherError = {
+      type: 'invalid_data',
+      message: 'Dados de localizacao invalidos'
+    }
+    throw error
+  }
+
+  try {
+    const url = new URL('https://api.open-meteo.com/v1/forecast')
+    url.search = new URLSearchParams({
+      latitude: String(latitude),
+      longitude: String(longitude),
+      hourly: 'temperature_2m',
+      current: currentWeatherFields,
+      timezone: timezone.trim()
+    }).toString()
+
+    const response = await fetch(url.toString())
+
+    if (!response.ok) {
+      const error: WeatherError = {
+        type: 'network_error',
+        message: 'Falha ao consultar dados meteorologicos'
+      }
+      throw error
+    }
+
+    const data: ForecastResponse = await response.json()
+    const current = data.current
+
+    if (!current) {
+      const error: WeatherError = {
+        type: 'invalid_data',
+        message: 'Resposta meteorologica invalida'
+      }
+      throw error
+    }
+
+    return {
+      temperature: current.temperature_2m,
+      relativeHumidity: current.relative_humidity_2m,
+      apparentTemperature: current.apparent_temperature,
+      isDay: current.is_day === 1,
+      windSpeed: current.wind_speed_10m,
+      windDirection: current.wind_direction_10m,
+      precipitationProbability: current.precipitation_probability,
+      weatherCode: current.weather_code
+    }
+  } catch (error) {
+    if (isWeatherError(error)) {
+      throw error
+    }
+
+    if (error instanceof SyntaxError) {
+      const invalidDataError: WeatherError = {
+        type: 'invalid_data',
+        message: 'Resposta meteorologica invalida'
+      }
+      throw invalidDataError
+    }
+
+    const networkError: WeatherError = {
+      type: 'network_error',
+      message: 'Erro ao consultar dados. Verifique sua conexao.'
     }
     throw networkError
   }
