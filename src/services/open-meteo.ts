@@ -60,12 +60,9 @@ export async function getLocationByName(
   }
 
   try {
-    // Codificar o nome da cidade para uso seguro na URL
-    const encodedName = encodeURIComponent(cityName)
-
     // Montar a URL com os parâmetros necessários
     const url = new URL('https://geocoding-api.open-meteo.com/v1/search')
-    url.searchParams.set('name', encodedName)
+    url.searchParams.set('name', cityName)
     url.searchParams.set('count', '1')
     url.searchParams.set('language', 'pt')
     url.searchParams.set('format', 'json')
