@@ -8,6 +8,7 @@ import {
 /**
  * Resposta da API de geocodificação da Open-Meteo
  */
+// Estrutura mínima esperada da resposta da API de geocodificação da Open-Meteo.
 interface GeocodingResponse {
   results?: Array<{
     name: string
@@ -18,6 +19,7 @@ interface GeocodingResponse {
   }>
 }
 
+// Estrutura mínima esperada da resposta da API de previsão para os dados atuais.
 interface ForecastResponse {
   current?: {
     temperature_2m: number
@@ -31,6 +33,7 @@ interface ForecastResponse {
   }
 }
 
+// Lista dos campos usados na interface para evitar consultar dados desnecessários.
 const currentWeatherFields = [
   'precipitation_probability',
   'temperature_2m',
@@ -47,10 +50,11 @@ const currentWeatherFields = [
  * @param cityName - Nome da cidade a consultar
  * @returns Promessa que resolve com os dados de localização ou rejeita com um erro
  */
+// Busca a localização da cidade informada na API do Open-Meteo.
 export async function getLocationByName(
   cityName: string
 ): Promise<Location> {
-  // Validar entrada
+  // Valida a entrada antes de disparar a requisição.
   if (!cityName || typeof cityName !== 'string') {
     const error: WeatherError = {
       type: 'invalid_data',
@@ -60,17 +64,16 @@ export async function getLocationByName(
   }
 
   try {
-    // Montar a URL com os parâmetros necessários
+    // Monta a URL de geocodificação com parâmetros seguros e em português.
     const url = new URL('https://geocoding-api.open-meteo.com/v1/search')
     url.searchParams.set('name', cityName)
     url.searchParams.set('count', '1')
     url.searchParams.set('language', 'pt')
     url.searchParams.set('format', 'json')
 
-    // Fazer a requisição
     const response = await fetch(url.toString())
 
-    // Verificar status HTTP
+    // Rejeita falhas HTTP como erro de rede/comunicação.
     if (!response.ok) {
       const error: WeatherError = {
         type: 'network_error',
@@ -79,10 +82,9 @@ export async function getLocationByName(
       throw error
     }
 
-    // Parsear a resposta JSON
     const data: GeocodingResponse = await response.json()
 
-    // Validar se a resposta contém resultados
+    // A API pode retornar resposta sem resultados para cidades inexistentes.
     if (!data.results || data.results.length === 0) {
       const error: WeatherError = {
         type: 'not_found',
@@ -91,10 +93,9 @@ export async function getLocationByName(
       throw error
     }
 
-    // Extrair o primeiro resultado (count=1)
+    // Mantém somente os campos necessários para a aplicação.
     const result = data.results[0]
 
-    // Retornar apenas os campos necessários
     return {
       name: result.name,
       latitude: result.latitude,
@@ -103,7 +104,7 @@ export async function getLocationByName(
       countryCode: result.country_code
     }
   } catch (error) {
-    // Se for um erro já tratado, relançar
+    // Repropaga erros já normalizados pela aplicação.
     if (isWeatherError(error)) {
       throw error
     }
@@ -116,7 +117,7 @@ export async function getLocationByName(
       throw invalidDataError
     }
 
-    // Tratar erros de rede e outros erros inesperados
+    // Captura falhas inesperadas de rede ou de parse do JSON.
     const networkError: WeatherError = {
       type: 'network_error',
       message: 'Erro ao consultar dados. Verifique sua conexão.'
@@ -126,13 +127,14 @@ export async function getLocationByName(
 }
 
 /**
- * Consulta as condicoes meteorologicas atuais de uma localizacao.
+ * Consulta as condições meteorológicas atuais do local informado.
  */
 export async function getCurrentWeather(
   latitude: number,
   longitude: number,
   timezone: string
 ): Promise<CurrentWeather> {
+  // Valida os parâmetros necessários antes de montar a requisição.
   if (
     typeof latitude !== 'number' || !Number.isFinite(latitude) ||
     typeof longitude !== 'number' || !Number.isFinite(longitude) ||
@@ -146,6 +148,7 @@ export async function getCurrentWeather(
   }
 
   try {
+    // Monta a URL da API de previsão com os argumentos codificados em query string.
     const url = new URL('https://api.open-meteo.com/v1/forecast')
     url.search = new URLSearchParams({
       latitude: String(latitude),
@@ -157,6 +160,7 @@ export async function getCurrentWeather(
 
     const response = await fetch(url.toString())
 
+    // Se a API não respondeu com sucesso, tratamos como falha de comunicação.
     if (!response.ok) {
       const error: WeatherError = {
         type: 'network_error',
@@ -168,6 +172,7 @@ export async function getCurrentWeather(
     const data: ForecastResponse = await response.json()
     const current = data.current
 
+    // A resposta precisa ter a seção current para que a interface tenha dados válidos.
     if (!current) {
       const error: WeatherError = {
         type: 'invalid_data',
@@ -176,6 +181,7 @@ export async function getCurrentWeather(
       throw error
     }
 
+    // Mantém somente os dados que a interface usa para renderizar o painel.
     return {
       temperature: current.temperature_2m,
       relativeHumidity: current.relative_humidity_2m,
